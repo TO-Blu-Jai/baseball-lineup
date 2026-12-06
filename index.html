@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lineup">
+<meta name="theme-color" content="#134A8E">
+<title>Lineup &amp; Walkups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: dugout tool — loud, legible in sunlight, one-thumb operable
+   IDEA: the outfield scoreboard; the current batter is lit up on it
+   PICTURE: the "Now batting" board with a huge powder-blue jersey number
+   COLOUR and TYPE: royal blue #134A8E board, white, powder blue #6CACE4 accent, red for delete; Oswald numerals + Source Sans 3
+   LAYOUT: one column, big board on top, bottom tab bar, sheets slide up for editing */
+:root{color-scheme:light dark;--bg:light-dark(#f2f6fb,#07142a);--ink:light-dark(#0b1f3a,#eaf1fa);--mute:light-dark(#4f6380,#9db3cf);--card:light-dark(#fff,#0f2445);--line:light-dark(#d3deec,#1f3a63);--board:#134A8E;--board2:#0c3468;--chalk:#ffffff;--bulb:#6CACE4;--clay:light-dark(#c8201a,#ff6b5e);--safe-b:env(safe-area-inset-bottom,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Source Sans 3",system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top,0) 0 calc(76px + var(--safe-b))}
+h1,h2,.num,.tab b{font-family:Oswald,Impact,sans-serif;font-weight:700;letter-spacing:.01em}
+h1{font-size:30px;line-height:1.05;margin:0}h2{font-size:20px;margin:22px 0 8px}
+main{max-width:640px;margin:0 auto;padding:16px}
+.view{display:none}.view.on{display:block}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--bulb);outline-offset:2px}
+button.pri{background:var(--board);color:var(--chalk);border-color:var(--board)}
+button.go{background:var(--bulb);color:#0b2447;border-color:var(--bulb)}
+button.danger{color:var(--clay)}
+button:disabled{opacity:.45}
+input,select{width:100%;min-height:46px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px;color:var(--mute)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}.top select{flex:1}
+.board{background:linear-gradient(var(--board),var(--board2));color:var(--chalk);border-radius:20px;padding:18px 18px 16px;box-shadow:inset 0 0 0 3px #ffffff14,0 10px 30px #134A8E40;position:relative;overflow:hidden}
+.board .lab{font-size:13px;font-weight:700;color:#d3e5f7;display:flex;justify-content:space-between}
+.now{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;margin:8px 0 14px}
+.board .num{font-size:clamp(84px,26vw,128px);line-height:.9;color:var(--bulb);text-shadow:0 0 18px #6CACE466;min-width:1.2em;text-align:center}
+.board .nm{font:700 clamp(26px,7vw,36px)/1.05 Oswald,sans-serif;text-wrap:balance}
+.board .song{color:#d3e5f7;font-size:15px;margin-top:6px;overflow-wrap:anywhere}
+.ctrl{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px}
+.ctrl button{min-height:56px;font-size:18px}
+.board button{background:#ffffff1a;border-color:#ffffff30;color:var(--chalk)}
+.board button.go{background:var(--bulb);color:#0b2447;border-color:var(--bulb)}
+.next{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.next div{background:#00000030;border-radius:12px;padding:8px 12px;font-size:15px}
+.next b{display:block;font-size:12px;color:#d3e5f7}
+.list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.list li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid var(--line);min-height:56px}
+.list li:first-child{border-top:0}
+.list li.cur{background:light-dark(#e2eefa,#17386a)}
+.list .n{font:700 22px Oswald,sans-serif;width:2.2em;text-align:center;flex:none}
+.list .o{color:var(--mute);width:1.6em;text-align:right;flex:none;font-weight:700}
+.list .t{flex:1;overflow:hidden}.list .t small{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .t strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list button{min-height:44px;min-width:44px;padding:0 10px;flex:none}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--mute)}
+.empty button{margin-top:10px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b);z-index:5}
+.tab{border:0;border-radius:0;background:none;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute);font-size:12px}
+.tab b{font-size:17px}.tab.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--bulb)}
+#dock{position:fixed;right:10px;bottom:calc(74px + var(--safe-b));width:200px;background:#000;border-radius:12px;overflow:hidden;z-index:6;box-shadow:0 8px 24px #0006;transform:translateY(calc(100% + 100px));transition:transform .25s}
+#dock.on{transform:none}
+#dock .vid{aspect-ratio:16/9;width:100%}#dock .vid>*{width:100%;height:100%;display:block}
+#dock .bar{display:flex;align-items:center;gap:6px;padding:4px 6px;color:#fff;font-size:12px}
+#dock .bar span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#dock button{min-height:34px;padding:0 10px;background:#ffffff22;border:0;color:#fff;border-radius:8px}
+.hint{background:var(--bulb);color:#0b2447;font-weight:700;font-size:13px;padding:6px 8px;display:none}.hint.on{display:block}
+.sheet{position:fixed;inset:0;background:#0008;z-index:10;display:none;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.sheet>div{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + var(--safe-b))}
+.sheet h2{margin-top:0}
+.res{list-style:none;padding:0;margin:8px 0}.res li{display:flex;gap:10px;align-items:center;padding:6px;border-radius:10px;cursor:pointer}
+.res li:hover,.res li:focus{background:var(--card)}.res img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;flex:none}
+.res small{color:var(--mute);display:block}
+.pick{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:15px}
+.note{font-size:14px;color:var(--mute)}
+a{color:inherit}
+.toggle{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}.toggle input{width:24px;min-height:24px}
+body.sh #dock{z-index:11;top:calc(8px + env(safe-area-inset-top,0px));bottom:auto}
+@media (prefers-reduced-motion:reduce){#dock{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <section class="view on" id="v-game">
+    <div class="top"><h1>Game</h1><select id="g-lineup" aria-label="Lineup"></select></div>
+    <div id="g-body"></div>
+  </section>
+  <section class="view" id="v-lineups">
+    <div class="top"><h1>Lineups</h1><button class="pri" id="l-new">+ New</button></div>
+    <div id="l-body"></div>
+  </section>
+  <section class="view" id="v-roster">
+    <div class="top"><h1>Roster</h1><button class="pri" id="r-new">+ Player</button></div>
+    <div id="r-body"></div>
+    <h2>Song search</h2>
+    <p class="note">Without a key, “Search YouTube” opens YouTube so you can copy a song’s link. With a free YouTube Data API key, search results show up right in the app.</p>
+    <label for="apikey">YouTube API key (optional)</label>
+    <input id="apikey" autocomplete="off" spellcheck="false" placeholder="AIza…">
+    <h2>Backup</h2>
+    <p class="note">Your team is saved on this phone only. Export a backup now and then.</p>
+    <div class="row"><button id="exp">Export backup</button><button id="imp">Import backup</button></div>
+    <input type="file" id="impf" accept="application/json,.json" hidden>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button class="tab on" data-v="game"><b>Game</b>Now batting</button>
+  <button class="tab" data-v="lineups"><b>Lineups</b>Batting order</button>
+  <button class="tab" data-v="roster"><b>Roster</b>Players &amp; songs</button>
+</nav>
+
+<div id="dock" aria-label="Song player">
+  <div class="hint" id="hint">Tap the video once to unlock sound</div>
+  <div class="vid"><div id="yt"></div></div>
+  <div class="bar"><span id="dock-t"></span><button id="dock-stop">Stop</button></div>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div id="sheet-c"></div></div>
+
+<script>
+{
+const KEY='walkup.v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const fmt=s=>{s=Math.max(0,Math.round(+s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const parseT=v=>{v=String(v).trim();if(!v)return 0;if(v.includes(':')){const[m,s]=v.split(':');return(+m||0)*60+(+s||0)}return +v||0};
+const vidOf=u=>{u=String(u).trim();const m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(u)?u:null};
+
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.players))S={players:[],lineups:[],active:null,apiKey:'',autoplay:true};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const P=id=>S.players.find(p=>p.id===id);
+const L=()=>S.lineups.find(l=>l.id===S.active)||S.lineups[0];
+
+/* ---------- YouTube player ---------- */
+let yt=null,ytReady=false,poll=null,clip=null;
+window.onYouTubeIframeAPIReady=()=>{
+  yt=new YT.Player('yt',{width:200,height:113,playerVars:{playsinline:1,controls:1,rel:0,modestbranding:1},
+    events:{onReady:()=>{ytReady=true},onStateChange:e=>{if(e.data===1)$('#hint').classList.remove('on')}}});
+};
+const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);
+
+function play(song,label){
+  if(!song||!song.vid)return;
+  if(!ytReady){toast('Player still loading. Check your connection and try again.');return}
+  stop(true);
+  const start=+song.start||0,end=Math.max(start+3,+song.end||start+15);
+  clip={start,end};
+  yt.setVolume(100);
+  yt.loadVideoById({videoId:song.vid,startSeconds:start});
+  $('#dock-t').textContent=label||song.title||'';
+  $('#dock').classList.add('on');
+  const t0=Date.now();
+  poll=setInterval(()=>{
+    const st=yt.getPlayerState?.();
+    if(st!==1&&st!==3&&Date.now()-t0>2500)$('#hint').classList.add('on');
+    if(st!==1)return;
+    const t=yt.getCurrentTime(),left=clip.end-t;
+    if(left<=0){stop()}else if(left<2){yt.setVolume(Math.max(0,Math.round(left/2*100)))}
+  },150);
+}
+function stop(keep){
+  clearInterval(poll);poll=null;clip=null;
+  if(ytReady){try{yt.pauseVideo();yt.setVolume(100)}catch(e){}}
+  $('#hint').classList.remove('on');
+  if(!keep)$('#dock').classList.remove('on');
+}
+$('#dock-stop').onclick=()=>stop();
+
+/* ---------- Tabs ---------- */
+let view='game';
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  view=b.dataset.v;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+view));
+  render();wake();
+});
+
+/* ---------- Sheet + toast ---------- */
+const sheet=$('#sheet');
+function open(html){$('#sheet-c').innerHTML=html;sheet.classList.add('on');document.body.classList.add('sh');const f=$('#sheet-c').querySelector('input,button');f&&f.focus()}
+function close(){sheet.classList.remove('on');document.body.classList.remove('sh')}
+sheet.onclick=e=>{if(e.target===sheet)close()};
+function ask(msg,yes,label='Delete'){
+  open(`<h2>${esc(msg)}</h2><div class="row"><button id="no">Cancel</button><button class="pri" id="yes">${esc(label)}</button></div>`);
+  $('#no').onclick=close;$('#yes').onclick=()=>{close();yes()};
+}
+function toast(m){open(`<h2>${esc(m)}</h2><button class="pri" id="ok" style="width:100%">OK</button>`);$('#ok').onclick=close}
+
+/* ---------- Game ---------- */
+function renderGame(){
+  const sel=$('#g-lineup');
+  sel.innerHTML=S.lineups.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+  const l=L();const b=$('#g-body');
+  if(!l){sel.hidden=true;b.innerHTML=S.players.length
+    ?`<div class="empty">No lineups yet.<br><button class="pri" data-go="lineups">Make a lineup</button></div>`
+    :`<div class="empty">Start by adding your players and their walkup songs.<br><button class="pri" data-go="roster">Add players</button><br><button id="sample">Or try a sample team</button></div>`;
+    bindGo();const s=$('#sample');if(s)s.onclick=sample;return}
+  sel.hidden=false;sel.value=l.id;
+  const ord=l.order.filter(P);
+  if(!ord.length){b.innerHTML=`<div class="empty">“${esc(l.name)}” has no batters yet.<br><button class="pri" data-go="lineups">Set the batting order</button></div>`;bindGo();return}
+  l.cur=Math.min(l.cur||0,ord.length-1);
+  const at=i=>P(ord[(i+ord.length)%ord.length]);
+  const p=at(l.cur),d=at(l.cur+1),h=at(l.cur+2);
+  b.innerHTML=`<div class="board">
+    <div class="lab"><span>NOW BATTING</span><span>${l.cur+1} of ${ord.length}</span></div>
+    <div class="now"><div class="num">${esc(p.num)}</div><div><div class="nm">${esc(p.name)}</div>
+      <div class="song">${p.song?'♪ '+esc(p.song.title||'Walkup song')+' · '+fmt(p.song.start)+'–'+fmt(p.song.end):'No walkup song set'}</div></div></div>
+    <div class="ctrl"><button id="prev" aria-label="Previous batter">◀ Back</button>
+      <button id="pl" ${p.song?'':'disabled'}>${poll?'■ Stop':'▶ Song'}</button>
+      <button class="go" id="nx">Next batter ▶</button></div>
+    ${ord.length>1?`<div class="next"><div><b>ON DECK</b>#${esc(d.num)} ${esc(d.name)}</div>${ord.length>2?`<div><b>IN THE HOLE</b>#${esc(h.num)} ${esc(h.name)}</div>`:''}</div>`:''}
+  </div>
+  <label class="toggle"><input type="checkbox" id="ap" ${S.autoplay?'checked':''}> Play the song automatically when I tap Next batter</label>
+  <h2>Batting order</h2>
+  <ul class="list">${ord.map((id,i)=>{const x=P(id);return`<li class="${i===l.cur?'cur':''}"><span class="o">${i+1}</span><span class="n">${esc(x.num)}</span>
+    <span class="t"><strong>${esc(x.name)}</strong><small>${x.song?'♪ '+esc(x.song.title||''):'No song'}</small></span>
+    <button data-jump="${i}" aria-label="Jump to ${esc(x.name)}">${i===l.cur?'Up':'Jump'}</button></li>`}).join('')}</ul>`;
+  const go=(i,auto)=>{l.cur=(i+ord.length)%ord.length;save();stop();const q=at(l.cur);if(auto&&S.autoplay&&q.song)play(q.song,'#'+q.num+' '+q.name);renderGame()};
+  $('#nx').onclick=()=>go(l.cur+1,true);
+  $('#prev').onclick=()=>go(l.cur-1,false);
+  $('#pl').onclick=()=>{if(poll)stop();else play(p.song,'#'+p.num+' '+p.name);renderGame()};
+  $('#ap').onchange=e=>{S.autoplay=e.target.checked;save()};
+  b.querySelectorAll('[data-jump]').forEach(x=>x.onclick=()=>go(+x.dataset.jump,false));
+}
+$('#g-lineup').onchange=e=>{S.active=e.target.value;save();stop();render()};
+function bindGo(){document.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>document.querySelector(`.tab[data-v="${x.dataset.go}"]`).click())}
+
+/* ---------- Lineups ---------- */
+function renderLineups(){
+  const b=$('#l-body');const l=L();
+  if(!l){b.innerHTML=`<div class="empty">Make a lineup for each game, or one for each opponent.<br><button class="pri" id="l-new2">Make your first lineup</button></div>`;$('#l-new2').onclick=newLineup;return}
+  const ord=l.order.filter(P);const bench=S.players.filter(p=>!ord.includes(p.id));
+  b.innerHTML=`<label for="l-sel">Editing</label>
+  <div class="row"><select id="l-sel" style="flex:3">${S.lineups.map(x=>`<option value="${esc(x.id)}" ${x.id===l.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+  <div class="row" style="margin-top:8px"><button id="l-ren">Rename</button><button id="l-dup">Duplicate</button><button class="danger" id="l-del">Delete</button></div>
+  <h2>Batting order</h2>
+  ${ord.length?`<ul class="list">${ord.map((id,i)=>{const x=P(id);return`<li><span class="o">${i+1}</span><span class="n">${esc(x.num)}</span><span class="t"><strong>${esc(x.name)}</strong></span>
+    <button data-up="${i}" aria-label="Move ${esc(x.name)} up" ${i?'':'disabled'}>▲</button><button data-dn="${i}" aria-label="Move ${esc(x.name)} down" ${i<ord.length-1?'':'disabled'}>▼</button><button data-rm="${i}" aria-label="Remove ${esc(x.name)}">✕</button></li>`}).join('')}</ul>`
+    :`<div class="empty">Add batters from the list below, in order.</div>`}
+  <h2>Not in this lineup</h2>
+  ${bench.length?`<ul class="list">${bench.map(x=>`<li><span class="n">${esc(x.num)}</span><span class="t"><strong>${esc(x.name)}</strong></span><button class="pri" data-add="${esc(x.id)}">Add</button></li>`).join('')}</ul>`
+    :`<p class="note">${S.players.length?'Everyone on the roster is in this lineup.':'Add players on the Roster tab first.'}</p>`}`;
+  const set=o=>{l.order=o;save();renderLineups()};
+  $('#l-sel').onchange=e=>{S.active=e.target.value;save();render()};
+  $('#l-ren').onclick=()=>nameSheet('Rename lineup',l.name,n=>{l.name=n;save();render()});
+  $('#l-dup').onclick=()=>{const c={id:uid(),name:l.name+' (copy)',order:[...ord],cur:0};S.lineups.push(c);S.active=c.id;save();render()};
+  $('#l-del').onclick=()=>ask(`Delete “${l.name}”?`,()=>{S.lineups=S.lineups.filter(x=>x!==l);S.active=S.lineups[0]?.id||null;save();render()});
+  b.querySelectorAll('[data-up]').forEach(x=>x.onclick=()=>{const i=+x.dataset.up,o=[...ord];[o[i-1],o[i]]=[o[i],o[i-1]];set(o)});
+  b.querySelectorAll('[data-dn]').forEach(x=>x.onclick=()=>{const i=+x.dataset.dn,o=[...ord];[o[i+1],o[i]]=[o[i],o[i+1]];set(o)});
+  b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>set(ord.filter((_,i)=>i!==+x.dataset.rm)));
+  b.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>set([...ord,x.dataset.add]));
+}
+function nameSheet(title,val,cb){
+  open(`<h2>${esc(title)}</h2><form id="nf"><input id="nv" value="${esc(val)}" placeholder="e.g. vs. Tigers, Sat 10am" required><div class="row" style="margin-top:12px"><button type="button" id="nc">Cancel</button><button class="pri">Save</button></div></form>`);
+  $('#nc').onclick=close;$('#nf').onsubmit=e=>{e.preventDefault();const v=$('#nv').value.trim();if(v){close();cb(v)}};
+}
+function newLineup(){nameSheet('New lineup','',n=>{const l={id:uid(),name:n,order:[],cur:0};S.lineups.push(l);S.active=l.id;save();render()})}
+$('#l-new').onclick=newLineup;
+
+/* ---------- Roster ---------- */
+function renderRoster(){
+  const b=$('#r-body');
+  const ps=[...S.players].sort((a,c)=>(+a.num||999)-(+c.num||999)||a.name.localeCompare(c.name));
+  b.innerHTML=ps.length?`<ul class="list">${ps.map(x=>`<li><span class="n">${esc(x.num)}</span><span class="t"><strong>${esc(x.name)}</strong><small>${x.song?'♪ '+esc(x.song.title||'')+' · '+fmt(x.song.start)+'–'+fmt(x.song.end):'No walkup song'}</small></span>
+    ${x.song?`<button data-pv="${esc(x.id)}" aria-label="Play ${esc(x.name)}'s song">▶</button>`:''}<button data-ed="${esc(x.id)}">Edit</button></li>`).join('')}</ul>`
+    :`<div class="empty">No players yet.<br><button class="pri" id="r-new2">Add a player</button><br><button id="sample2">Or load a sample team</button></div>`;
+  b.querySelectorAll('[data-ed]').forEach(x=>x.onclick=()=>editPlayer(P(x.dataset.ed)));
+  b.querySelectorAll('[data-pv]').forEach(x=>x.onclick=()=>{const p=P(x.dataset.pv);play(p.song,'#'+p.num+' '+p.name)});
+  const n2=$('#r-new2');if(n2){n2.onclick=()=>editPlayer();$('#sample2').onclick=sample}
+  $('#apikey').value=S.apiKey||'';
+}
+$('#r-new').onclick=()=>editPlayer();
+$('#apikey').onchange=e=>{S.apiKey=e.target.value.trim();save()};
+
+function editPlayer(p){
+  const isNew=!p;p=p?structuredClone(p):{id:uid(),name:'',num:'',song:null};
+  let song=p.song?{...p.song}:null;
+  open(`<h2>${isNew?'New player':'Edit player'}</h2>
+  <form id="pf">
+    <div class="row"><div style="flex:1"><label for="pn">Number</label><input id="pn" inputmode="numeric" maxlength="3" value="${esc(p.num)}"></div>
+    <div style="flex:3"><label for="pm">Name</label><input id="pm" value="${esc(p.name)}" required autocomplete="off"></div></div>
+    <label for="pq">Walkup song</label>
+    <div class="row"><input id="pq" placeholder="Song title and artist" style="flex:3"><button type="button" id="ps" style="flex:1">Search</button></div>
+    <ul class="res" id="pr"></ul>
+    <label for="pu">…or paste a YouTube or YouTube Music link</label>
+    <input id="pu" placeholder="https://youtu.be/…" autocomplete="off">
+    <div id="psel"></div>
+    <div class="row" style="margin-top:18px">${isNew?'':'<button type="button" class="danger" id="pdel">Delete</button>'}<button type="button" id="pc">Cancel</button><button class="pri">Save</button></div>
+  </form>`);
+  const showSel=()=>{
+    $('#psel').innerHTML=song?`<div class="pick"><strong>♪ ${esc(song.title||'Video '+song.vid)}</strong>
+      <div class="row"><div><label for="st">Start (m:ss)</label><input id="st" value="${fmt(song.start)}" inputmode="numeric"></div>
+      <div><label for="en">End (m:ss)</label><input id="en" value="${fmt(song.end)}" inputmode="numeric"></div></div>
+      <div class="row" style="margin-top:10px"><button type="button" id="pp">▶ Preview clip</button><button type="button" id="pnow">Use video’s time</button></div>
+      <p class="note">Tip: scrub the small video to the spot you want, then tap “Use video’s time” to start the clip there.</p>
+      <button type="button" class="danger" id="pclr">Remove song</button></div>`:'';
+    if(!song)return;
+    const rd=()=>{song.start=parseT($('#st').value);song.end=Math.max(song.start+3,parseT($('#en').value))};
+    $('#st').onchange=$('#en').onchange=rd;
+    $('#pp').onclick=()=>{rd();showSel();play(song,song.title)};
+    $('#pnow').onclick=()=>{if(!ytReady||!yt.getCurrentTime)return;const len=song.end-song.start;song.start=Math.floor(yt.getCurrentTime());song.end=song.start+len;showSel()};
+    $('#pclr').onclick=()=>{song=null;stop();showSel()};
+  };
+  const pick=(vid,title)=>{song={vid,title,start:song?.vid===vid?song.start:0,end:song?.vid===vid?song.end:15};$('#pr').innerHTML='';showSel()};
+  showSel();
+  $('#pu').oninput=e=>{const v=vidOf(e.target.value);if(v){pick(v,$('#pq').value.trim()||'YouTube video');e.target.value=''}};
+  $('#ps').onclick=async()=>{
+    const q=$('#pq').value.trim();if(!q){$('#pq').focus();return}
+    if(!S.apiKey){
+      $('#pr').innerHTML=`<li style="cursor:default"><span class="note">Opens YouTube in a new tab. Find the song, tap Share → Copy link, then come back and paste it below.<br><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}" target="_blank" rel="noopener"><strong>Search YouTube for “${esc(q)}” ↗</strong></a></span></li>`;return}
+    $('#pr').innerHTML='<li class="note">Searching…</li>';
+    try{
+      const r=await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=6&q=${encodeURIComponent(q)}&key=${encodeURIComponent(S.apiKey)}`);
+      const j=await r.json();if(!r.ok)throw new Error(j.error?.message||'Search failed');
+      const items=j.items||[];
+      $('#pr').innerHTML=items.length?items.map(it=>{const t=new DOMParser().parseFromString(it.snippet.title,'text/html').body.textContent;
+        return`<li tabindex="0" data-v="${esc(it.id.videoId)}" data-t="${esc(t)}"><img alt="" src="${esc(it.snippet.thumbnails?.medium?.url||'')}"><div><strong>${esc(t)}</strong><small>${esc(it.snippet.channelTitle)}</small></div></li>`}).join(''):'<li class="note">No results.</li>';
+      $('#pr').querySelectorAll('[data-v]').forEach(li=>li.onclick=li.onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;pick(li.dataset.v,li.dataset.t)});
+    }catch(err){$('#pr').innerHTML=`<li class="note">${esc(err.message)}</li>`}
+  };
+  $('#pc').onclick=()=>{stop();close()};
+  if(!isNew)$('#pdel').onclick=()=>ask(`Delete ${p.name}?`,()=>{S.players=S.players.filter(x=>x.id!==p.id);S.lineups.forEach(l=>l.order=l.order.filter(i=>i!==p.id));save();render()});
+  $('#pf').onsubmit=e=>{e.preventDefault();
+    if(song&&$('#st')){song.start=parseT($('#st').value);song.end=Math.max(song.start+3,parseT($('#en').value))}
+    p.name=$('#pm').value.trim();p.num=$('#pn').value.trim();p.song=song;
+    const i=S.players.findIndex(x=>x.id===p.id);if(i<0)S.players.push(p);else S.players[i]=p;
+    save();stop();close();render()};
+}
+
+/* ---------- Backup ---------- */
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='lineup-backup-'+new Date().toLocaleDateString('en-CA')+'.json';a.click()};
+$('#imp').onclick=()=>$('#impf').click();
+$('#impf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.players)||!Array.isArray(d.lineups))throw 0;ask('Replace everything on this phone with the backup?',()=>{S=d;save();render()},'Replace')}catch(_){toast('That file is not a lineup backup.')}e.target.value=''};
+
+/* ---------- Sample team ---------- */
+function sample(){
+  const n=[['Maya Torres','2'],['Jake Lindqvist','7'],['Sam Okafor','11'],['Riley Chen','14'],['Dev Patel','21'],['Ana Ruiz','23'],['Owen Brooks','30'],['Lena Fischer','44'],['Marcus Hill','52']];
+  S.players=n.map(([name,num])=>({id:uid(),name,num,song:null}));
+  S.lineups=[{id:uid(),name:'Sample lineup',order:S.players.map(p=>p.id),cur:0}];S.active=S.lineups[0].id;save();render();
+}
+
+/* ---------- Keep screen awake during games ---------- */
+let lock=null;
+async function wake(){try{if(view==='game'&&L()&&!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>{lock=null}}else if(view!=='game'&&lock){lock.release()}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
+
+function render(){if(view==='game')renderGame();else if(view==='lineups')renderLineups();else renderRoster()}
+render();wake();
+}
+</script>
+</body>
+</html>
