@@ -57,6 +57,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px;color:var(-
 .list .t{flex:1;overflow:hidden}.list .t small{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list .t strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list button{min-height:44px;min-width:44px;padding:0 10px;flex:none}
+#g-body .list li{gap:6px;padding-inline:8px}#g-body .list .n{width:1.7em}#g-body .list .o{width:1.1em}#g-body .list button{padding:0 9px;font-size:15px}#g-body .list .t strong{white-space:normal;line-height:1.15}
 .empty{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--mute)}
 .empty button{margin-top:10px}
 .tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b);z-index:5}
@@ -80,7 +81,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px;color:var(-
 .note{font-size:14px;color:var(--mute)}
 a{color:inherit}
 .toggle{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}.toggle input{width:24px;min-height:24px}
-body.sh #dock{z-index:11;top:calc(8px + env(safe-area-inset-top,0px));bottom:auto}
+body.sh #dock{z-index:11;bottom:calc(8px + var(--safe-b))}body.sh .sheet>div{padding-bottom:calc(150px + var(--safe-b))}
 @media (prefers-reduced-motion:reduce){#dock{transition:none}}
 </style>
 </head>
@@ -130,6 +131,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=s=>{s=Math.max(0,Math.round(+s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const parseT=v=>{v=String(v).trim();if(!v)return 0;if(v.includes(':')){const[m,s]=v.split(':');return(+m||0)*60+(+s||0)}return +v||0};
+const songLine=x=>x?[x.title,x.artist].filter(Boolean).join(' — ')||'Walkup song':'';
+const guess=(t,a)=>{t=String(t||'');a=String(a||'').replace(/\s*-\s*Topic$/i,'').replace(/VEVO$/i,'').trim();
+  t=t.replace(/\s*[\(\[][^\)\]]*(official|video|audio|lyric|visualizer|remaster|hd|4k|mv)[^\)\]]*[\)\]]/gi,'').replace(/\s*\|.*$/,'').trim();
+  const m=t.match(/^(.+?)\s+[-–—]\s+(.+)$/);if(m)return{artist:m[1].trim(),title:m[2].trim()};return{artist:a,title:t}};
 const vidOf=u=>{u=String(u).trim();const m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(u)?u:null};
 
 let S;
@@ -140,10 +145,10 @@ const P=id=>S.players.find(p=>p.id===id);
 const L=()=>S.lineups.find(l=>l.id===S.active)||S.lineups[0];
 
 /* ---------- YouTube player ---------- */
-let yt=null,ytReady=false,poll=null,clip=null;
+let yt=null,ytReady=false,poll=null,clip=null,metaWant=null;
 window.onYouTubeIframeAPIReady=()=>{
   yt=new YT.Player('yt',{width:200,height:113,playerVars:{playsinline:1,controls:1,rel:0,modestbranding:1},
-    events:{onReady:()=>{ytReady=true},onStateChange:e=>{if(e.data===1)$('#hint').classList.remove('on')}}});
+    events:{onReady:()=>{ytReady=true},onStateChange:e=>{if(e.data===1)$('#hint').classList.remove('on');if((e.data===5||e.data===1)&&metaWant){const d=yt.getVideoData?.();if(d&&d.title&&d.video_id===metaWant.vid){const f=metaWant.cb;metaWant=null;f(d)}}}}});
 };
 const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);
 
@@ -155,7 +160,7 @@ function play(song,label){
   clip={start,end};
   yt.setVolume(100);
   yt.loadVideoById({videoId:song.vid,startSeconds:start});
-  $('#dock-t').textContent=label||song.title||'';
+  $('#dock-t').textContent=label||songLine(song);
   $('#dock').classList.add('on');
   const t0=Date.now();
   poll=setInterval(()=>{
@@ -195,6 +200,8 @@ function ask(msg,yes,label='Delete'){
 function toast(m){open(`<h2>${esc(m)}</h2><button class="pri" id="ok" style="width:100%">OK</button>`);$('#ok').onclick=close}
 
 /* ---------- Game ---------- */
+let hist=[];
+const ordinal=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th');
 function renderGame(){
   const sel=$('#g-lineup');
   sel.innerHTML=S.lineups.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
@@ -212,25 +219,38 @@ function renderGame(){
   b.innerHTML=`<div class="board">
     <div class="lab"><span>NOW BATTING</span><span>${l.cur+1} of ${ord.length}</span></div>
     <div class="now"><div class="num">${esc(p.num)}</div><div><div class="nm">${esc(p.name)}</div>
-      <div class="song">${p.song?'♪ '+esc(p.song.title||'Walkup song')+' · '+fmt(p.song.start)+'–'+fmt(p.song.end):'No walkup song set'}</div></div></div>
+      <div class="song">${p.song?'♪ '+esc(songLine(p.song))+'<br><span style="opacity:.75">Clip '+fmt(p.song.start)+'–'+fmt(p.song.end)+'</span>':'No walkup song set'}</div></div></div>
     <div class="ctrl"><button id="prev" aria-label="Previous batter">◀ Back</button>
       <button id="pl" ${p.song?'':'disabled'}>${poll?'■ Stop':'▶ Song'}</button>
       <button class="go" id="nx">Next batter ▶</button></div>
     ${ord.length>1?`<div class="next"><div><b>ON DECK</b>#${esc(d.num)} ${esc(d.name)}</div>${ord.length>2?`<div><b>IN THE HOLE</b>#${esc(h.num)} ${esc(h.name)}</div>`:''}</div>`:''}
   </div>
+  <div class="row" style="margin-top:10px"><button id="undo" ${hist.length?'':'disabled'}>↶ Undo${hist.length?': '+esc(hist[hist.length-1].what):''}</button></div>
   <label class="toggle"><input type="checkbox" id="ap" ${S.autoplay?'checked':''}> Play the song automatically when I tap Next batter</label>
   <h2>Batting order</h2>
   <ul class="list">${ord.map((id,i)=>{const x=P(id);return`<li class="${i===l.cur?'cur':''}"><span class="o">${i+1}</span><span class="n">${esc(x.num)}</span>
-    <span class="t"><strong>${esc(x.name)}</strong><small>${x.song?'♪ '+esc(x.song.title||''):'No song'}</small></span>
-    <button data-jump="${i}" aria-label="Jump to ${esc(x.name)}">${i===l.cur?'Up':'Jump'}</button></li>`}).join('')}</ul>`;
-  const go=(i,auto)=>{l.cur=(i+ord.length)%ord.length;save();stop();const q=at(l.cur);if(auto&&S.autoplay&&q.song)play(q.song,'#'+q.num+' '+q.name);renderGame()};
-  $('#nx').onclick=()=>go(l.cur+1,true);
-  $('#prev').onclick=()=>go(l.cur-1,false);
+    <span class="t"><strong>${esc(x.name)}</strong><small>${x.song?'♪ '+esc(songLine(x.song)):'No song'}</small></span>
+    <button data-sub="${i}" aria-label="Substitute for ${esc(x.name)}">Sub</button><button data-jump="${i}" aria-label="Jump to ${esc(x.name)}" ${i===l.cur?'disabled':''}>${i===l.cur?'Up':'Jump'}</button></li>`}).join('')}</ul>`;
+  const snap=what=>{hist.push({lid:l.id,order:[...l.order],cur:l.cur,what});if(hist.length>30)hist.shift()};
+  const go=(i,auto,what)=>{snap(what);l.cur=(i+ord.length)%ord.length;save();stop();const q=at(l.cur);if(auto&&S.autoplay&&q.song)play(q.song,'#'+q.num+' '+q.name);renderGame()};
+  $('#nx').onclick=()=>go(l.cur+1,true,'Next batter');
+  $('#prev').onclick=()=>go(l.cur-1,false,'Back');
   $('#pl').onclick=()=>{if(poll)stop();else play(p.song,'#'+p.num+' '+p.name);renderGame()};
   $('#ap').onchange=e=>{S.autoplay=e.target.checked;save()};
-  b.querySelectorAll('[data-jump]').forEach(x=>x.onclick=()=>go(+x.dataset.jump,false));
+  b.querySelectorAll('[data-jump]').forEach(x=>x.onclick=()=>go(+x.dataset.jump,false,'Jump to '+at(+x.dataset.jump).name));
+  $('#undo').onclick=()=>{const h=hist.pop();if(!h)return;const t=S.lineups.find(x=>x.id===h.lid);if(t){t.order=h.order;t.cur=h.cur;S.active=t.id;save()}stop();render()};
+  b.querySelectorAll('[data-sub]').forEach(x=>x.onclick=()=>{
+    const i=+x.dataset.sub,out=at(i),bench=S.players.filter(q=>!ord.includes(q.id)).sort((a,c)=>(+a.num||999)-(+c.num||999));
+    open(`<h2>Sub in for #${esc(out.num)} ${esc(out.name)}</h2><p class="note">Takes the ${ordinal(i+1)} spot in the batting order. ${esc(out.name)} moves to the bench.</p>
+      ${bench.length?`<ul class="list">${bench.map(q=>`<li><span class="n">${esc(q.num)}</span><span class="t"><strong>${esc(q.name)}</strong><small>${q.song?'♪ '+esc(songLine(q.song)):'No song'}</small></span><button class="pri" data-in="${esc(q.id)}">Put in</button></li>`).join('')}</ul>`
+      :`<div class="empty">Everyone on the roster is already batting. Add bench players on the Roster tab.</div>`}
+      <button id="sc" style="width:100%;margin-top:12px">Cancel</button>`);
+    $('#sc').onclick=close;
+    document.querySelectorAll('[data-in]').forEach(y=>y.onclick=()=>{const inn=P(y.dataset.in);snap(`Sub ${inn.name} for ${out.name}`);
+      const o=[...ord];o[i]=inn.id;l.order=o;save();close();if(i===l.cur)stop();renderGame()});
+  });
 }
-$('#g-lineup').onchange=e=>{S.active=e.target.value;save();stop();render()};
+$('#g-lineup').onchange=e=>{hist=[];S.active=e.target.value;save();stop();render()};
 function bindGo(){document.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>document.querySelector(`.tab[data-v="${x.dataset.go}"]`).click())}
 
 /* ---------- Lineups ---------- */
@@ -269,7 +289,7 @@ $('#l-new').onclick=newLineup;
 function renderRoster(){
   const b=$('#r-body');
   const ps=[...S.players].sort((a,c)=>(+a.num||999)-(+c.num||999)||a.name.localeCompare(c.name));
-  b.innerHTML=ps.length?`<ul class="list">${ps.map(x=>`<li><span class="n">${esc(x.num)}</span><span class="t"><strong>${esc(x.name)}</strong><small>${x.song?'♪ '+esc(x.song.title||'')+' · '+fmt(x.song.start)+'–'+fmt(x.song.end):'No walkup song'}</small></span>
+  b.innerHTML=ps.length?`<ul class="list">${ps.map(x=>`<li><span class="n">${esc(x.num)}</span><span class="t"><strong>${esc(x.name)}</strong><small>${x.song?'♪ '+esc(songLine(x.song))+' · '+fmt(x.song.start)+'–'+fmt(x.song.end):'No walkup song'}</small></span>
     ${x.song?`<button data-pv="${esc(x.id)}" aria-label="Play ${esc(x.name)}'s song">▶</button>`:''}<button data-ed="${esc(x.id)}">Edit</button></li>`).join('')}</ul>`
     :`<div class="empty">No players yet.<br><button class="pri" id="r-new2">Add a player</button><br><button id="sample2">Or load a sample team</button></div>`;
   b.querySelectorAll('[data-ed]').forEach(x=>x.onclick=()=>editPlayer(P(x.dataset.ed)));
@@ -291,27 +311,41 @@ function editPlayer(p){
     <div class="row"><input id="pq" placeholder="Song title and artist" style="flex:3"><button type="button" id="ps" style="flex:1">Search</button></div>
     <ul class="res" id="pr"></ul>
     <label for="pu">…or paste a YouTube or YouTube Music link</label>
-    <input id="pu" placeholder="https://youtu.be/…" autocomplete="off">
+    <input id="pu" placeholder="https://youtu.be/…" autocomplete="off" inputmode="url" value="${esc(song?(song.url||'https://youtu.be/'+song.vid):'')}">
+    <p class="note" id="pus"></p>
     <div id="psel"></div>
     <div class="row" style="margin-top:18px">${isNew?'':'<button type="button" class="danger" id="pdel">Delete</button>'}<button type="button" id="pc">Cancel</button><button class="pri">Save</button></div>
   </form>`);
   const showSel=()=>{
-    $('#psel').innerHTML=song?`<div class="pick"><strong>♪ ${esc(song.title||'Video '+song.vid)}</strong>
+    $('#psel').innerHTML=song?`<div class="pick"><div class="row"><div style="flex:3"><label for="stt">Song title</label><input id="stt" value="${esc(song.title||'')}" placeholder="Filled in from YouTube"></div>
+      <div style="flex:2"><label for="sar">Artist</label><input id="sar" value="${esc(song.artist||'')}" placeholder="Artist"></div></div>
       <div class="row"><div><label for="st">Start (m:ss)</label><input id="st" value="${fmt(song.start)}" inputmode="numeric"></div>
       <div><label for="en">End (m:ss)</label><input id="en" value="${fmt(song.end)}" inputmode="numeric"></div></div>
       <div class="row" style="margin-top:10px"><button type="button" id="pp">▶ Preview clip</button><button type="button" id="pnow">Use video’s time</button></div>
       <p class="note">Tip: scrub the small video to the spot you want, then tap “Use video’s time” to start the clip there.</p>
       <button type="button" class="danger" id="pclr">Remove song</button></div>`:'';
     if(!song)return;
-    const rd=()=>{song.start=parseT($('#st').value);song.end=Math.max(song.start+3,parseT($('#en').value))};
-    $('#st').onchange=$('#en').onchange=rd;
-    $('#pp').onclick=()=>{rd();showSel();play(song,song.title)};
+    const rd=()=>{song.title=$('#stt').value.trim();song.artist=$('#sar').value.trim();song.start=parseT($('#st').value);song.end=Math.max(song.start+3,parseT($('#en').value))};
+    $('#st').onchange=$('#en').onchange=$('#stt').onchange=$('#sar').onchange=rd;
+    $('#pp').onclick=()=>{rd();showSel();play(song);fetchMeta()};
     $('#pnow').onclick=()=>{if(!ytReady||!yt.getCurrentTime)return;const len=song.end-song.start;song.start=Math.floor(yt.getCurrentTime());song.end=song.start+len;showSel()};
-    $('#pclr').onclick=()=>{song=null;stop();showSel()};
+    $('#pclr').onclick=()=>{song=null;stop();$('#pu').value='';$('#pus').textContent='';showSel()};
   };
-  const pick=(vid,title)=>{song={vid,title,start:song?.vid===vid?song.start:0,end:song?.vid===vid?song.end:15};$('#pr').innerHTML='';showSel()};
+  const fetchMeta=()=>{if(!song||!ytReady)return;const s=song;
+    metaWant={vid:s.vid,cb:d=>{if(song!==s)return;const g=guess(d.title,d.author);
+      if(!s.title)s.title=g.title;if(!s.artist)s.artist=g.artist;
+      const a=$('#stt'),b=$('#sar');if(a&&!a.value)a.value=s.title;if(b&&!b.value)b.value=s.artist;
+      $('#pus').textContent='✓ Linked: '+(d.title||'')}};
+    if(!poll){try{yt.cueVideoById(s.vid)}catch(e){}}};
+  const pick=(vid,meta={},url)=>{const same=song?.vid===vid;
+    song={vid,url:url||'https://youtu.be/'+vid,title:meta.title||(same?song.title:''),artist:meta.artist||(same?song.artist:''),start:same?song.start:0,end:same?song.end:15};
+    $('#pr').innerHTML='';$('#pu').value=song.url;showSel();if(!song.title||!song.artist)fetchMeta()};
   showSel();
-  $('#pu').oninput=e=>{const v=vidOf(e.target.value);if(v){pick(v,$('#pq').value.trim()||'YouTube video');e.target.value=''}};
+  $('#pu').oninput=e=>{const u=e.target.value.trim(),v=vidOf(u);
+    if(!u){$('#pus').textContent='';return}
+    if(!v){$('#pus').textContent='That doesn’t look like a YouTube link yet.';return}
+    if(v===song?.vid){song.url=u;return}
+    $('#pus').textContent='✓ Video found'+(ytReady?' — looking up the song name…':'');pick(v,{},u)};
   $('#ps').onclick=async()=>{
     const q=$('#pq').value.trim();if(!q){$('#pq').focus();return}
     if(!S.apiKey){
@@ -322,14 +356,14 @@ function editPlayer(p){
       const j=await r.json();if(!r.ok)throw new Error(j.error?.message||'Search failed');
       const items=j.items||[];
       $('#pr').innerHTML=items.length?items.map(it=>{const t=new DOMParser().parseFromString(it.snippet.title,'text/html').body.textContent;
-        return`<li tabindex="0" data-v="${esc(it.id.videoId)}" data-t="${esc(t)}"><img alt="" src="${esc(it.snippet.thumbnails?.medium?.url||'')}"><div><strong>${esc(t)}</strong><small>${esc(it.snippet.channelTitle)}</small></div></li>`}).join(''):'<li class="note">No results.</li>';
-      $('#pr').querySelectorAll('[data-v]').forEach(li=>li.onclick=li.onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;pick(li.dataset.v,li.dataset.t)});
+        return`<li tabindex="0" data-v="${esc(it.id.videoId)}" data-t="${esc(t)}" data-c="${esc(it.snippet.channelTitle)}"><img alt="" src="${esc(it.snippet.thumbnails?.medium?.url||'')}"><div><strong>${esc(t)}</strong><small>${esc(it.snippet.channelTitle)}</small></div></li>`}).join(''):'<li class="note">No results.</li>';
+      $('#pr').querySelectorAll('[data-v]').forEach(li=>li.onclick=li.onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;pick(li.dataset.v,guess(li.dataset.t,li.dataset.c))});
     }catch(err){$('#pr').innerHTML=`<li class="note">${esc(err.message)}</li>`}
   };
   $('#pc').onclick=()=>{stop();close()};
   if(!isNew)$('#pdel').onclick=()=>ask(`Delete ${p.name}?`,()=>{S.players=S.players.filter(x=>x.id!==p.id);S.lineups.forEach(l=>l.order=l.order.filter(i=>i!==p.id));save();render()});
   $('#pf').onsubmit=e=>{e.preventDefault();
-    if(song&&$('#st')){song.start=parseT($('#st').value);song.end=Math.max(song.start+3,parseT($('#en').value))}
+    if(song&&$('#st')){song.title=$('#stt').value.trim();song.artist=$('#sar').value.trim();song.start=parseT($('#st').value);song.end=Math.max(song.start+3,parseT($('#en').value))}
     p.name=$('#pm').value.trim();p.num=$('#pn').value.trim();p.song=song;
     const i=S.players.findIndex(x=>x.id===p.id);if(i<0)S.players.push(p);else S.players[i]=p;
     save();stop();close();render()};
